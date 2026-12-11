@@ -55,7 +55,7 @@ jobs:
         run: .\scripts\build-release.ps1
 
       - name: Upload Windows release artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Atlas-Windows-x64
           path: artifacts/Atlas-Windows-x64.zip
