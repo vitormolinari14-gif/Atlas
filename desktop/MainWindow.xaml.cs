@@ -176,6 +176,9 @@ public partial class MainWindow : Window
     private List<List<FileRow>> _duplicateGroups = [];
     private string _page = "Visão geral";
     private bool _dark;
+    private string _language = "auto";
+    private string _statusMessage = "Pronto para analisar";
+    private readonly Dictionary<DependencyObject,string> _originalText = new();
     private static bool IsDarkTheme;
     private static MainWindow? Instance;
     private static readonly string[] TilePalette = ["#0A84FF","#30D158","#FF9F0A","#BF5AF2","#FF453A","#64D2FF","#FFD60A","#AC8E68"];
@@ -187,12 +190,15 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Instance = this;
+        CaptureOriginalText();
         Loaded += (_, _) => Navigate(_page);
         Width = Math.Min(Width, SystemParameters.WorkArea.Width * .94); Height = Math.Min(Height, SystemParameters.WorkArea.Height * .94);
         StateChanged += (_, _) => RootSurface.Margin = WindowState == WindowState.Maximized ? SystemParameters.WindowResizeBorderThickness : new Thickness(0);
         Directory.CreateDirectory(_dataDir);
         LoadLocalState();
+        Localization.Configure(_language);
         ApplyTheme();
+        ApplyLanguage();
         Navigate("Visão geral");
         SetStatus("Pronto para analisar");
     }
@@ -208,6 +214,7 @@ public partial class MainWindow : Window
                 if (doc.RootElement.TryGetProperty("favorites", out var fav) && fav.ValueKind == JsonValueKind.Array)
                     foreach (var item in fav.EnumerateArray()) if (item.GetString() is string s) _favorites.Add(s);
                 if (doc.RootElement.TryGetProperty("theme", out var theme)) _dark = theme.GetString() == "dark";
+                if (doc.RootElement.TryGetProperty("language", out var language) && language.ValueKind == JsonValueKind.String) _language = language.GetString() ?? "auto";
             }
         }
         catch { }
@@ -218,7 +225,7 @@ public partial class MainWindow : Window
         try
         {
             var path = Path.Combine(_dataDir, "settings.json");
-            var obj = new { favorites = _favorites, theme = _dark ? "dark" : "light", history_enabled = true, history_limit = 50 };
+            var obj = new { favorites = _favorites, theme = _dark ? "dark" : "light", language = _language, history_enabled = true, history_limit = 50 };
             File.WriteAllText(path, JsonSerializer.Serialize(obj, new JsonSerializerOptions { WriteIndented = true }));
         }
         catch { SetStatus("Não foi possível salvar as preferências."); }
@@ -248,7 +255,7 @@ public partial class MainWindow : Window
     private static TextBlock Text(string text, double size=13, string color="#263249", bool bold=false)
     {
         var normalized = size >= 20 ? 20 : size >= 15 ? 15 : size <= 11 ? 11 : 13;
-        return new TextBlock { Text=text, FontSize=normalized, Foreground=PaletteBrush(color), FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal, TextWrapping=TextWrapping.Wrap };
+        return new TextBlock { Text=Localization.Translate(text), Tag=text, FontSize=normalized, Foreground=PaletteBrush(color), FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal, TextWrapping=TextWrapping.Wrap, FlowDirection=Localization.Direction };
     }
     private static StackPanel Stack(params UIElement[] children)
     {
@@ -256,13 +263,14 @@ public partial class MainWindow : Window
     }
     private static Button Button(string caption, RoutedEventHandler handler, bool primary=false)
     {
-        var b = new Button { Content=caption, Style=(Style)Instance!.FindResource(primary?"PrimaryButton":"SecondaryButton"), Margin=new Thickness(0,12,8,0), HorizontalAlignment=HorizontalAlignment.Left };
+        var b = new Button { Content=Localization.Translate(caption), Style=(Style)Instance!.FindResource(primary?"PrimaryButton":"SecondaryButton"), Margin=new Thickness(0,12,8,0), HorizontalAlignment=HorizontalAlignment.Left };
+        Instance!._originalText[b] = caption;
         b.Click += handler; return b;
     }
     private static DataGrid GridTable<T>(IEnumerable<T> items, params (string Header,string Path,double Width)[] columns)
     {
         var grid = new DataGrid { ItemsSource=items, AutoGenerateColumns=false, IsReadOnly=true, CanUserSortColumns=true, Margin=new Thickness(0,12,0,0) };
-        foreach(var col in columns) grid.Columns.Add(new DataGridTextColumn { Header=col.Header, Binding=new System.Windows.Data.Binding(col.Path), Width=col.Width<0?new DataGridLength(1,DataGridLengthUnitType.Star):new DataGridLength(col.Width) });
+        foreach(var col in columns) grid.Columns.Add(new DataGridTextColumn { Header=Localization.Translate(col.Header), Binding=new System.Windows.Data.Binding(col.Path), Width=col.Width<0?new DataGridLength(1,DataGridLengthUnitType.Star):new DataGridLength(col.Width) });
         return grid;
     }
 
@@ -274,7 +282,7 @@ public partial class MainWindow : Window
     {
         _page=page;
         var i=Array.IndexOf(PageNames,page);
-        PageTitle.Text=page; PageSubtitle.Text=Subtitles[Math.Max(0,i)];
+        PageTitle.Text=Localization.Translate(page); PageSubtitle.Text=Localization.Translate(Subtitles[Math.Max(0,i)]);
         foreach (var nav in FindVisualChildren<Button>(this).Where(x => x.Tag is string))
         {
             var active = string.Equals((string)nav.Tag, page, StringComparison.Ordinal);
@@ -318,10 +326,10 @@ public partial class MainWindow : Window
             extPanel.Children.Add(bar);
         }
         var largest=Stack(Text("Maiores arquivos",16,"#172033",true),Text("Os itens que mais ocupam espaço.",11,"#8792A5"));
-        foreach(var f in _scan.Files.Take(7)) largest.Children.Add(new Border { Padding=new Thickness(0,9,0,9), BorderBrush=PaletteBrush(IsDarkTheme?"#3A3A3C":"#E8E8EB"), BorderThickness=new Thickness(0,0,0,1), Child=Stack(Text(f.Name,12,"#344158",true),Text($"{Size(f.Size)}  ·  {f.Folder}",10,"#8792A5")) });
+        foreach(var f in _scan.Files.Take(7)) largest.Children.Add(new Border { Padding=new Thickness(0,9,0,9), BorderBrush=PaletteBrush(IsDarkTheme?"#3A3A3C":"#E8E8EB"), BorderThickness=new Thickness(0,0,0,1), Child=Stack(Text(f.Name,12,"#344158",true),Text(Localization.Format("{0}  ·  {1}",Size(f.Size),f.Folder),10,"#8792A5")) });
         var a=Card(extPanel); var c=Card(largest); Grid.SetColumn(c,2); split.Children.Add(a); split.Children.Add(c);
         PageHost.Children.Add(split);
-        PageHost.Children.Add(Card(Stack(Text("Análise concluída",15,"#172033",true),Text($"{_scan.Files.Count:N0} arquivos examinados em {_scan.DurationSeconds:0.0} segundos. {_scan.SkippedCount:N0} itens ignorados ou com avisos.",12,"#7B879B"))));
+        PageHost.Children.Add(Card(Stack(Text("Análise concluída",15,"#172033",true),Text(Localization.Format("{0} arquivos examinados em {1} segundos. {2} itens ignorados ou com avisos.",_scan.Files.Count.ToString("N0"),_scan.DurationSeconds.ToString("0.0"),_scan.SkippedCount.ToString("N0")),12,"#7B879B"))));
     }
 
     private Border Metric(string label,string value,string note,string color)
@@ -346,11 +354,11 @@ public partial class MainWindow : Window
     {
         if (_scan is null) { PageHost.Children.Add(Empty("Analise uma pasta para explorar os arquivos.")); return; }
         var search=new TextBox { Margin=new Thickness(0,12,0,12) };
-        search.ToolTip="Pesquisar por nome, extensão ou caminho";
+        search.ToolTip=Localization.Translate("Pesquisar por nome, extensão ou caminho");
         var rows=new ObservableCollection<FileRow>(_scan.Files);
         var table=GridTable(rows,("Nome","Name",240),("Tamanho","SizeLabel",110),("Tipo","Extension",100),("Modificado","Modified",170),("Local","Folder",-1));
         search.TextChanged += (_,_) => { var q=search.Text.Trim(); table.ItemsSource=string.IsNullOrEmpty(q)?_scan.Files:_scan.Files.Where(x=>x.Name.Contains(q,StringComparison.OrdinalIgnoreCase)||x.Path.Contains(q,StringComparison.OrdinalIgnoreCase)||x.Extension.Contains(q,StringComparison.OrdinalIgnoreCase)); };
-        PageHost.Children.Add(Card(Stack(Text($"{_scan.Files.Count:N0} arquivos encontrados",14,"#172033",true),search,table)));
+        PageHost.Children.Add(Card(Stack(Text(Localization.Format("{0} arquivos encontrados",_scan.Files.Count.ToString("N0")),14,"#172033",true),search,table)));
     }
 
     private void BuildFolders()
@@ -398,7 +406,7 @@ public partial class MainWindow : Window
         if (_scan is null) { PageHost.Children.Add(Empty("Os insights aparecem após uma análise.")); return; }
         var old=_scan.Files.Where(f=>DateTime.TryParse(f.Modified,out var d)&&d<DateTime.Now.AddDays(-365)).ToList();
         var big=_scan.Files.Where(f=>f.Size>=1024L*1024*1024).ToList();
-        var p=Stack(Text("O que merece atenção",17,"#172033",true),Text($"{big.Count} arquivos com mais de 1 GB · {old.Count} arquivos sem alteração há mais de um ano · {_scan.EmptyFolders.Count} pastas vazias · {_scan.Errors.Count} avisos.",12,"#7B879B"));
+        var p=Stack(Text("O que merece atenção",17,"#172033",true),Text(Localization.Format("{0} arquivos com mais de 1 GB · {1} arquivos sem alteração há mais de um ano · {2} pastas vazias · {3} avisos.",big.Count,old.Count,_scan.EmptyFolders.Count,_scan.Errors.Count),12,"#7B879B"));
         p.Children.Add(GridTable(big.Select(f=>new {f.Name,Size=Size(f.Size),f.Modified,f.Folder}),("Nome","Name",180),("Tamanho","Size",100),("Modificado","Modified",170),("Local","Folder",-1)));
         PageHost.Children.Add(Card(p));
     }
@@ -431,20 +439,56 @@ public partial class MainWindow : Window
     private void BuildSettings()
     {
         var panel=Stack(Text("Preferências",17,"#172033",true),Text("As escolhas ficam salvas localmente.",11,"#8792A5"));
+        panel.Children.Add(Text("Idioma",15,"#344158",true));
+        var languageOptions = Localization.Languages.Select(x => x.Code == "auto" ? x with { Name = Localization.Translate("Automático (idioma do Windows)") } : x).ToArray();
+        var languagePicker = new ComboBox { ItemsSource=languageOptions, DisplayMemberPath="Name", SelectedValuePath="Code", SelectedValue=_language, MinWidth=250, Height=30, Margin=new Thickness(0,8,0,18), FlowDirection=Localization.Direction };
+        languagePicker.SelectionChanged += (_,_) => { if(languagePicker.SelectedValue is string code && code != _language) { _language=code; Localization.Configure(_language); SaveLocalState(); ApplyLanguage(); Navigate("Ajustes"); } };
+        panel.Children.Add(languagePicker);
         panel.Children.Add(Text("Aparência",15,"#344158",true));
         var theme = new ToggleButton { Style=(Style)FindResource("MacSwitch"), IsChecked=_dark };
         theme.Checked += (_,_) => { _dark=true; SaveLocalState(); ApplyTheme(); Navigate("Ajustes"); };
         theme.Unchecked += (_,_) => { _dark=false; SaveLocalState(); ApplyTheme(); Navigate("Ajustes"); };
-        var themeRow=new DockPanel { Margin=new Thickness(0,12,0,20) }; DockPanel.SetDock(theme,Dock.Right); themeRow.Children.Add(theme); themeRow.Children.Add(new TextBlock { Text="Usar aparência escura", FontSize=13, VerticalAlignment=VerticalAlignment.Center, Foreground=(Brush)FindResource("PrimaryText") }); panel.Children.Add(themeRow);
+        var themeRow=new DockPanel { Margin=new Thickness(0,12,0,20) }; DockPanel.SetDock(theme,Dock.Right); themeRow.Children.Add(theme); themeRow.Children.Add(new TextBlock { Text=Localization.Translate("Usar aparência escura"), Tag="Usar aparência escura", FontSize=13, VerticalAlignment=VerticalAlignment.Center, Foreground=(Brush)FindResource("PrimaryText"), FlowDirection=Localization.Direction }); panel.Children.Add(themeRow);
         panel.Children.Add(Text("Motor de análise",15,"#344158",true));
         panel.Children.Add(Text("O Atlas usa o scanner Python existente por uma ponte local. Os dados não são enviados para a internet.",13,"#7B879B"));
         PageHost.Children.Add(Card(panel));
+    }
+    private void CaptureOriginalText()
+    {
+        foreach (var item in FindVisualChildren<TextBlock>(this))
+        {
+            item.Tag = item.Text;
+            _originalText[item] = item.Text;
+        }
+        foreach (var item in FindVisualChildren<Button>(this))
+            if (item.Content is string caption) _originalText[item] = caption;
+        foreach (var item in FindVisualChildren<FrameworkElement>(this))
+            if (item.ToolTip is string tip) _originalText[item] = tip;
+    }
+
+    private void ApplyLanguage()
+    {
+        Localization.Configure(_language);
+        FlowDirection = Localization.Direction;
+        foreach (var item in FindVisualChildren<TextBlock>(this))
+        {
+            if ((ReferenceEquals(item, CurrentPath) && _scan is not null) || ReferenceEquals(item, StatusText)) continue;
+            var source = item.Tag as string ?? (_originalText.TryGetValue(item, out var saved) ? saved : item.Text);
+            item.Text = Localization.Translate(source);
+            item.FlowDirection = Localization.Direction;
+        }
+        foreach (var item in FindVisualChildren<Button>(this))
+            if (_originalText.TryGetValue(item, out var caption) && item.Content is string) item.Content = Localization.Translate(caption);
+        foreach (var item in FindVisualChildren<FrameworkElement>(this))
+            if (_originalText.TryGetValue(item, out var tip) && item.ToolTip is string) item.ToolTip = Localization.Translate(tip);
+        StatusText.Text = Localization.Translate(_statusMessage);
+        Navigate(_page);
     }
     private Border Empty(string message)=>Card(Stack(Text(message,16,"#172033",true),Text("Escolha uma pasta para preencher esta área com dados reais.",12,"#7B879B"),Button("Analisar pasta",Scan_Click,true)));
 
     private async void Scan_Click(object sender,RoutedEventArgs e)
     {
-        var dialog=new OpenFolderDialog { Title="Escolha uma pasta para analisar", Multiselect=false };
+        var dialog=new OpenFolderDialog { Title=Localization.Translate("Escolha uma pasta para analisar"), Multiselect=false };
         if(dialog.ShowDialog(this)==true) await StartScan(dialog.FolderName);
     }
     private async Task StartScan(string folder)
@@ -455,9 +499,9 @@ public partial class MainWindow : Window
             using var response=await _bridge.CallAsync(new { command="scan", root=folder });
             _scan=JsonSerializer.Deserialize<ScanData>(response.RootElement.GetProperty("scan").GetRawText())??throw new InvalidOperationException("Resposta de análise vazia.");
             CurrentPath.Text=_scan.Root; _duplicateGroups.Clear();
-            Navigate(_page); SetStatus($"{_scan.Files.Count:N0} arquivos analisados em {_scan.DurationSeconds:0.0}s");
+            Navigate(_page); SetStatus(Localization.Format("{0} arquivos analisados em {1}s",_scan.Files.Count.ToString("N0"),_scan.DurationSeconds.ToString("0.0")));
         }
-        catch(Exception ex){MessageBox.Show(this,ex.Message,"Atlas",MessageBoxButton.OK,MessageBoxImage.Error);SetStatus("A análise não pôde ser concluída.");}
+        catch(Exception ex){MessageBox.Show(this,Localization.Translate(ex.Message),"Atlas",MessageBoxButton.OK,MessageBoxImage.Error);SetStatus("A análise não pôde ser concluída.");}
         finally{SetBusy(false);}
     }
     private async void Duplicates_Click(object sender,RoutedEventArgs e)
@@ -468,31 +512,31 @@ public partial class MainWindow : Window
             SetBusy(true,"Comparando conteúdo…");
             using var response=await _bridge.CallAsync(new {command="duplicates",files=_scan.Files});
             _duplicateGroups=JsonSerializer.Deserialize<List<List<FileRow>>>(response.RootElement.GetProperty("groups").GetRawText())??[];
-            Navigate("Duplicados");SetStatus($"{_duplicateGroups.Count} grupos de duplicados encontrados.");
+            Navigate("Duplicados");SetStatus(Localization.Format("{0} grupos de duplicados encontrados.",_duplicateGroups.Count));
         }
-        catch(Exception ex){MessageBox.Show(this,ex.Message,"Atlas",MessageBoxButton.OK,MessageBoxImage.Error);}
+        catch(Exception ex){MessageBox.Show(this,Localization.Translate(ex.Message),"Atlas",MessageBoxButton.OK,MessageBoxImage.Error);}
         finally{SetBusy(false);}
     }
     private async void Export_Click(object sender,RoutedEventArgs e)
     {
-        if(_scan is null){MessageBox.Show(this,"Faça uma análise antes de exportar.","Atlas",MessageBoxButton.OK,MessageBoxImage.Information);return;}
-        var dialog=new SaveFileDialog { Title="Exportar relatório", FileName="atlas-relatorio", Filter="Planilha CSV (*.csv)|*.csv|Relatório HTML (*.html)|*.html|Relatório PDF (*.pdf)|*.pdf", FilterIndex=1, AddExtension=true };
+        if(_scan is null){MessageBox.Show(this,Localization.Translate("Faça uma análise antes de exportar."),"Atlas",MessageBoxButton.OK,MessageBoxImage.Information);return;}
+        var dialog=new SaveFileDialog { Title=Localization.Translate("Exportar relatório"), FileName="atlas-relatorio", Filter=Localization.Translate("Planilha CSV (*.csv)|*.csv|Relatório HTML (*.html)|*.html|Relatório PDF (*.pdf)|*.pdf"), FilterIndex=1, AddExtension=true };
         if(dialog.ShowDialog(this)!=true)return;
         var format=dialog.FilterIndex switch { 1=>"csv",2=>"html",3=>"pdf",_=>"csv" };
         try
         {
             SetBusy(true,"Preparando relatório…");
             var scanJson=JsonSerializer.SerializeToElement(_scan,new JsonSerializerOptions { PropertyNamingPolicy=JsonNamingPolicy.SnakeCaseLower });
-            using var response=await _bridge.CallAsync(new { command="export", scan=scanJson, format, destination=dialog.FileName });
+            using var response=await _bridge.CallAsync(new { command="export", scan=scanJson, format, destination=dialog.FileName, language=Localization.EffectiveCode });
             SetStatus("Relatório exportado com sucesso.");
-            MessageBox.Show(this,"O relatório foi salvo em:\n"+dialog.FileName,"Atlas",MessageBoxButton.OK,MessageBoxImage.Information);
+            MessageBox.Show(this,Localization.Translate("O relatório foi salvo em:")+"\n"+dialog.FileName,"Atlas",MessageBoxButton.OK,MessageBoxImage.Information);
         }
-        catch(Exception ex){MessageBox.Show(this,ex.Message,"Falha na exportação",MessageBoxButton.OK,MessageBoxImage.Error);}
+        catch(Exception ex){MessageBox.Show(this,Localization.Translate(ex.Message),Localization.Translate("Falha na exportação"),MessageBoxButton.OK,MessageBoxImage.Error);}
         finally{SetBusy(false);}
     }
 
-    private void SetBusy(bool busy,string message=""){ BusyBar.Visibility=busy?Visibility.Visible:Visibility.Collapsed;StatusText.Text=message;BodyGrid.IsEnabled=!busy;}
-    private void SetStatus(string message)=>StatusText.Text=message;
+    private void SetBusy(bool busy,string message=""){ BusyBar.Visibility=busy?Visibility.Visible:Visibility.Collapsed;if(!string.IsNullOrWhiteSpace(message)){_statusMessage=message;StatusText.Text=Localization.Translate(message);}BodyGrid.IsEnabled=!busy;}
+    private void SetStatus(string message){_statusMessage=message;StatusText.Text=Localization.Translate(message);}
 
     private void ApplyTheme()
     {

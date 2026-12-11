@@ -15,6 +15,10 @@
 - Snapshot comparison to identify added, removed and changed files.
 - CSV, HTML and PDF report export.
 - Local favorites and persistent light/dark appearance.
+- Offline interface localization: Portuguese (Brazil), English, Spanish, French, German, Italian, Russian, Simplified Chinese, Japanese, Korean, Arabic and Hebrew.
+- Automatic Windows-language detection with a manual language selector in Settings.
+- Right-to-left layout support for Arabic and Hebrew.
+- CSV, HTML and PDF report labels follow the selected language.
 
 ## Privacy
 
@@ -82,7 +86,3 @@ See [Architecture](docs/ARCHITECTURE.md).
 ## Contributing
 
 Bug reports, feature suggestions and pull requests are welcome. Please read [CONTRIBUTING](CONTRIBUTING.md) before submitting changes. Security issues should be reported privately as described in [SECURITY](SECURITY.md).
-
-## License
-
-Atlas is distributed under the MIT License. See [LICENSE](LICENSE).

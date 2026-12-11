@@ -133,13 +133,14 @@ def run(request: dict) -> dict:
 
         result = ScanResult(**result_data)
         fmt = str(request.get("format", "")).lower()
+        language = str(request.get("language", "pt-BR"))
         target = Path(destination)
         if fmt == "csv":
-            export_csv(result, target)
+            export_csv(result, target, language)
         elif fmt == "html":
-            export_html(result, target)
+            export_html(result, target, language)
         elif fmt == "pdf":
-            export_pdf(result, target)
+            export_pdf(result, target, language)
         else:
             raise ValueError("Formato de relatório inválido.")
         return {"destination": str(target)}
