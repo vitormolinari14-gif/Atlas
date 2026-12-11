@@ -1,0 +1,6 @@
+-r requirements.txt
+
+# Build, quality and security tools.
+pyinstaller>=6.10,<7.0
+ruff>=0.11,<1.0
+pip-audit>=2.7,<3.0

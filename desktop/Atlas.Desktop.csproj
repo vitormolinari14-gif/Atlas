@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Atlas</AssemblyName>
+    <ApplicationIcon>..\assets\atlas.ico</ApplicationIcon>
+    <RootNamespace>Atlas.Desktop</RootNamespace>
+    <Version>4.1.1</Version>
+    <AssemblyVersion>4.1.1.0</AssemblyVersion>
+    <FileVersion>4.1.1.0</FileVersion>
+    <InformationalVersion>4.1.1</InformationalVersion>
+    <Product>Atlas</Product>
+    <Description>Local storage explorer for Windows.</Description>
+    <Copyright>Copyright © 2026 Atlas contributors</Copyright>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="..\atlas_bridge.py" Link="engine\atlas_bridge.py" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\core\**\*.py" Link="engine\core\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\reports\**\*.py" Link="engine\reports\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\assets\atlas.ico" Link="assets\atlas.ico" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\assets\atlas.ico')" />
+  </ItemGroup>
+</Project>
